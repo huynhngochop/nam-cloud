@@ -1,0 +1,41 @@
+name: deploy
+on:
+  push:
+    branches: [main]
+    paths: ["supabase/**", ".github/workflows/deploy.yml"]
+  workflow_dispatch:
+concurrency: { group: deploy-prod, cancel-in-progress: false }
+env:
+  SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+  SUPABASE_DB_PASSWORD:  ${{ secrets.SUPABASE_DB_PASSWORD }}
+  PROJECT_REF:           ${{ vars.SUPABASE_PROJECT_REF }}
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with: { version: latest }
+      - name: Link project
+        run: supabase link --project-ref "$PROJECT_REF"
+      - name: Push migrations
+        run: supabase db push --include-all
+      - name: Deploy Edge Functions
+        run: |
+          supabase functions deploy ai-enrich       --project-ref "$PROJECT_REF" --no-verify-jwt
+          supabase functions deploy content-publish --project-ref "$PROJECT_REF" --no-verify-jwt
+      - name: Sync function secrets (only those set in GitHub)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY:   ${{ secrets.GROQ_API_KEY }}
+        run: |
+          args=()
+          [ -n "$GEMINI_API_KEY" ] && args+=("GEMINI_API_KEY=$GEMINI_API_KEY")
+          [ -n "$GROQ_API_KEY" ]   && args+=("GROQ_API_KEY=$GROQ_API_KEY")
+          if [ ${#args[@]} -gt 0 ]; then supabase secrets set --project-ref "$PROJECT_REF" "${args[@]}"; fi
+      - name: Generate TypeScript types
+        run: supabase gen types typescript --project-id "$PROJECT_REF" --schema public > client/database.types.ts
+      - uses: actions/upload-artifact@v4
+        with: { name: database-types, path: client/database.types.ts, retention-days: 30 }

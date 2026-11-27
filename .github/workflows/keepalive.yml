@@ -1,0 +1,18 @@
+name: keepalive
+# Free projects pause after 7 days without DB requests. Ping daily.
+on:
+  schedule: [{ cron: "17 1 * * *" }]   # 08:17 VN
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Ping nam-core
+        env:
+          URL: ${{ vars.SUPABASE_URL }}
+          KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          curl -fsS --retry 3 -X POST "$URL/rest/v1/rpc/nc_ping" \
+            -H "apikey: $KEY" -H "Content-Type: application/json" \
+            -d '{"p_src":"github-keepalive"}'

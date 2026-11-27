@@ -1,0 +1,26 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]
+concurrency: { group: ci-${{ github.ref }}, cancel-in-progress: true }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with: { deno-version: v2.x }
+      - name: Type-check Edge Functions
+        run: deno check supabase/functions/*/index.ts
+      - uses: supabase/setup-cli@v1
+        with: { version: latest }
+      - name: Start local Supabase (db only)
+        run: supabase start -x studio,imgproxy,inbucket,edge-runtime,logflare,vector,supavisor
+      - name: Apply migrations from scratch
+        run: supabase db reset --local
+      - name: Lint schema
+        run: supabase db lint --local --level warning --fail-on error
+      - name: pgTAP tests (RLS, sync, content)
+        run: supabase test db --local

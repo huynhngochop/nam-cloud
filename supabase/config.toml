@@ -1,0 +1,44 @@
+project_id = "nam-core"
+
+[api]
+enabled = true
+port = 54321
+# Tables live in core/sync/content (not exposed). Apps use RPCs in public.
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 17
+
+[db.seed]
+enabled = false
+
+[realtime]
+enabled = true
+
+[storage]
+enabled = true
+file_size_limit = "5MiB"
+
+[auth]
+enabled = true
+site_url = "https://namapp.local"
+enable_anonymous_sign_ins = true
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+enable_confirmations = false
+
+[edge_runtime]
+enabled = true
+policy = "per_worker"
+deno_version = 2
+
+[functions.ai-enrich]
+verify_jwt = false        # authenticated by x-cron-secret (vault)
+
+[functions.content-publish]
+verify_jwt = false        # authenticated by x-cron-secret (vault)

@@ -14,7 +14,6 @@ supabase/
   migrations/      schema, RPC, cron (deploy tự động)
   functions/       ai-enrich, content-publish, _shared (LLM client)
   tests/           pgTAP (chạy trong CI)
-  bootstrap.sql    tạo vault secrets 1 lần (không phải migration)
 client/namCloud.ts SDK cho app Expo (sync + tải nội dung)
 .github/workflows/ ci · deploy · keepalive · backup
 ```
@@ -42,7 +41,7 @@ client/namCloud.ts SDK cho app Expo (sync + tải nội dung)
 | Secret | `GROQ_API_KEY` | (tuỳ chọn) console.groq.com |
 | Variable | `SUPABASE_PROJECT_REF` | `zmyniorgbzpconhyxhtu` |
 | Variable | `SUPABASE_URL` | `https://zmyniorgbzpconhyxhtu.supabase.co` |
-| Variable | `SUPABASE_PUBLISHABLE_KEY` | Project Settings → API Keys (khoá publishable, công khai được) |
+| Variable | `SUPABASE_PUBLISHABLE_KEY` | `sb_publishable_yfmsVT243YOV_VMKpgAtAQ_u0ZBIPxm` (khoá công khai, nhúng trong app) |
 
 Tạo thêm environment `production` (Settings → Environments) nếu muốn bấm duyệt trước mỗi lần deploy.
 
@@ -64,3 +63,11 @@ await cloud.content(meoStore).update();      // tối đa 1 request manifest / 1
 ```
 
 Gói nội dung: `https://<ref>.supabase.co/storage/v1/object/public/content/<app>/manifest.json`
+
+## Quản trị viên duyệt bài
+
+Sau khi tạo tài khoản admin trong app (hoặc Authentication → Users → Add user):
+
+```sql
+insert into core.admins (user_id) values ('<user_id>');
+```

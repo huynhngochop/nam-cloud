@@ -14,7 +14,7 @@ Deno.serve(async (req) => {
   const denied = await assertCron(req, db);
   if (denied) return denied;
 
-  const { data: jobs, error } = await db.rpc("nc_ai_read", { p_n: 3, p_vt: 300 });
+  const { data: jobs, error } = await db.rpc("nc_ai_read", { p_n: 1, p_vt: 300 });
   if (error) return json({ error: error.message }, 500);
   if (!jobs?.length) return json({ ok: true, jobs: 0 });
 

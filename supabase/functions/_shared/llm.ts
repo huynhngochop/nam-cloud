@@ -32,7 +32,7 @@ async function geminiGenerate(model: string, system: string, user: string, schem
         responseSchema: schema,
       },
     }),
-    signal: AbortSignal.timeout(60_000),
+    signal: AbortSignal.timeout(100_000),
   });
   if (!res.ok) {
     const body = await res.text();
@@ -63,7 +63,7 @@ async function groqGenerate(model: string, system: string, user: string, schema:
         { role: "user", content: user },
       ],
     }),
-    signal: AbortSignal.timeout(60_000),
+    signal: AbortSignal.timeout(100_000),
   });
   if (!res.ok) throw new LlmError(`groq ${res.status}: ${(await res.text()).slice(0, 300)}`, res.status);
   const data = await res.json();

@@ -2,9 +2,11 @@ name: deploy
 on:
   push:
     branches: [main]
-    paths: ["supabase/**", ".github/workflows/deploy.yml"]
+    paths: ["supabase/**", "scripts/**", ".github/workflows/deploy.yml"]
   workflow_dispatch:
-concurrency: { group: deploy-prod, cancel-in-progress: false }
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
 env:
   SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
   SUPABASE_DB_PASSWORD:  ${{ secrets.SUPABASE_DB_PASSWORD }}
@@ -13,19 +15,36 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: production
     steps:
       - uses: actions/checkout@v4
+      - name: Preflight (secrets & variables present?)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          missing=()
+          for v in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD PROJECT_REF GEMINI_API_KEY SUPABASE_URL SUPABASE_PUBLISHABLE_KEY; do
+            [ -z "${!v}" ] && missing+=("$v")
+          done
+          echo "project ref: $PROJECT_REF"
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error title=Preflight::Missing: ${missing[*]} (PROJECT_REF = variable SUPABASE_PROJECT_REF)"
+            exit 1
+          fi
+          [[ $SUPABASE_ACCESS_TOKEN == sbp_* ]] || echo "::warning title=Preflight::SUPABASE_ACCESS_TOKEN does not start with sbp_ (needs a Personal Access Token)"
+          [ "$PROJECT_REF" = "zmyniorgbzpconhyxhtu" ] || echo "::warning title=Preflight::PROJECT_REF is '$PROJECT_REF'"
+          chmod +x scripts/step.sh
       - uses: supabase/setup-cli@v1
         with: { version: latest }
       - name: Link project
-        run: supabase link --project-ref "$PROJECT_REF"
+        run: scripts/step.sh "Link project" supabase link --project-ref "$PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
       - name: Push migrations
-        run: supabase db push --include-all
+        run: scripts/step.sh "Push migrations" supabase db push --include-all --password "$SUPABASE_DB_PASSWORD"
       - name: Deploy Edge Functions
         run: |
-          supabase functions deploy ai-enrich       --project-ref "$PROJECT_REF" --no-verify-jwt
-          supabase functions deploy content-publish --project-ref "$PROJECT_REF" --no-verify-jwt
+          scripts/step.sh "Deploy ai-enrich" supabase functions deploy ai-enrich --project-ref "$PROJECT_REF" --no-verify-jwt --use-api
+          scripts/step.sh "Deploy content-publish" supabase functions deploy content-publish --project-ref "$PROJECT_REF" --no-verify-jwt --use-api
       - name: Sync function secrets (only those set in GitHub)
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -34,8 +53,10 @@ jobs:
           args=()
           [ -n "$GEMINI_API_KEY" ] && args+=("GEMINI_API_KEY=$GEMINI_API_KEY")
           [ -n "$GROQ_API_KEY" ]   && args+=("GROQ_API_KEY=$GROQ_API_KEY")
-          if [ ${#args[@]} -gt 0 ]; then supabase secrets set --project-ref "$PROJECT_REF" "${args[@]}"; fi
+          if [ ${#args[@]} -gt 0 ]; then scripts/step.sh "Set secrets" supabase secrets set --project-ref "$PROJECT_REF" "${args[@]}"; fi
       - name: Generate TypeScript types
-        run: supabase gen types typescript --project-id "$PROJECT_REF" --schema public > client/database.types.ts
+        run: scripts/step.sh "Gen types" bash -c 'supabase gen types typescript --project-id "$PROJECT_REF" --schema public > client/database.types.ts'
       - uses: actions/upload-artifact@v4
         with: { name: database-types, path: client/database.types.ts, retention-days: 30 }
+      - name: Done
+        run: echo "::notice title=Deploy::nam-core deployed (migrations + functions + secrets)"

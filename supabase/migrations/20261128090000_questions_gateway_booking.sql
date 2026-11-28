@@ -315,7 +315,7 @@ insert into core.settings (key, value) values
      'fallback', jsonb_build_object('provider','gemini','model','gemini-3.8-flash'),
      'global_daily', 3000,
      'per_user_daily', jsonb_build_object(
-        'ask', 30, 'promo', 20, 'price-board', 10, 'finance-intent', 60, 'finance-summary', 10))))
+        'ask', 30, 'promo', 20, 'price-board', 10, 'finance-intent', 60, 'finance-summary', 10)))
 on conflict (key) do nothing;
 
 -- Atomically take one unit of quota. Returns false when over a limit.

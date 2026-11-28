@@ -40,11 +40,11 @@ jobs:
       - name: Link project
         run: scripts/step.sh "Link project" supabase link --project-ref "$PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
       - name: Push migrations
-        run: scripts/step.sh "Push migrations" supabase db push --include-all --password "$SUPABASE_DB_PASSWORD"
+        run: scripts/step.sh "Push migrations" supabase db push --include-all --yes --password "$SUPABASE_DB_PASSWORD" --remote
       - name: Deploy Edge Functions
         run: |
-          scripts/step.sh "Deploy ai-enrich" supabase functions deploy ai-enrich --project-ref "$PROJECT_REF" --no-verify-jwt --use-api
-          scripts/step.sh "Deploy content-publish" supabase functions deploy content-publish --project-ref "$PROJECT_REF" --no-verify-jwt --use-api
+          scripts/step.sh "Deploy ai-enrich" supabase functions deploy ai-enrich --remote="$PROJECT_REF" --no-verify-jwt --use-api --yes
+          scripts/step.sh "Deploy content-publish" supabase functions deploy content-publish --remote="$PROJECT_REF" --no-verify-jwt --use-api --yes
       - name: Sync function secrets (only those set in GitHub)
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -53,7 +53,7 @@ jobs:
           args=()
           [ -n "$GEMINI_API_KEY" ] && args+=("GEMINI_API_KEY=$GEMINI_API_KEY")
           [ -n "$GROQ_API_KEY" ]   && args+=("GROQ_API_KEY=$GROQ_API_KEY")
-          if [ ${#args[@]} -gt 0 ]; then scripts/step.sh "Set secrets" supabase secrets set --project-ref "$PROJECT_REF" "${args[@]}"; fi
+          if [ ${#args[@]} -gt 0 ]; then scripts/step.sh "Set secrets" supabase secrets set --remote="$PROJECT_REF" --yes "${args[@]}"; fi
       - name: Generate TypeScript types
         run: scripts/step.sh "Gen types" bash -c 'supabase gen types typescript --project-id "$PROJECT_REF" --schema public > client/database.types.ts'
       - uses: actions/upload-artifact@v4

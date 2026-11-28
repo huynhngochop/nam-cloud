@@ -29,7 +29,7 @@ enable_anonymous_sign_ins = true
 enable_signup = true
 
 [auth.email]
-enable_signup = true
+enabled = true
 enable_confirmations = false
 
 [edge_runtime]

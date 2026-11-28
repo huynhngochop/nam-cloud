@@ -24,7 +24,7 @@ file_size_limit = "5MiB"
 
 [auth]
 enabled = true
-site_url = "https://namapp.local"
+site_url = "https://huynhngochop.github.io/nam-app/"
 enable_anonymous_sign_ins = true
 enable_signup = true
 
@@ -42,3 +42,6 @@ verify_jwt = false        # authenticated by x-cron-secret (vault)
 
 [functions.content-publish]
 verify_jwt = false        # authenticated by x-cron-secret (vault)
+
+[functions.ai-gateway]
+verify_jwt = false        # public; per-user + global daily quotas in core.gateway_usage

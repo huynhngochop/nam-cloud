@@ -17,7 +17,9 @@ class LlmError extends Error {
   constructor(msg: string, public status = 0, public retryable = false) { super(msg); }
 }
 
-async function geminiGenerate(model: string, system: string, user: string, schema: unknown): Promise<GenResult> {
+async function geminiGenerate(
+  model: string, system: string, user: string, schema: unknown, timeoutMs: number,
+): Promise<GenResult> {
   const key = Deno.env.get("GEMINI_API_KEY");
   if (!key) throw new LlmError("GEMINI_API_KEY missing");
   const res = await fetch(`${GEMINI}/models/${model}:generateContent`, {
@@ -32,7 +34,7 @@ async function geminiGenerate(model: string, system: string, user: string, schem
         responseSchema: schema,
       },
     }),
-    signal: AbortSignal.timeout(100_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!res.ok) {
     const body = await res.text();
@@ -49,7 +51,9 @@ async function geminiGenerate(model: string, system: string, user: string, schem
   };
 }
 
-async function groqGenerate(model: string, system: string, user: string, schema: unknown): Promise<GenResult> {
+async function groqGenerate(
+  model: string, system: string, user: string, schema: unknown, timeoutMs: number,
+): Promise<GenResult> {
   const key = Deno.env.get("GROQ_API_KEY");
   if (!key) throw new LlmError("GROQ_API_KEY missing");
   const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
@@ -63,7 +67,7 @@ async function groqGenerate(model: string, system: string, user: string, schema:
         { role: "user", content: user },
       ],
     }),
-    signal: AbortSignal.timeout(100_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!res.ok) throw new LlmError(`groq ${res.status}: ${(await res.text()).slice(0, 300)}`, res.status);
   const data = await res.json();
@@ -79,6 +83,7 @@ export type UsageLogger = (r: { provider: string; model: string; ok: boolean; er
 /** Try primary, then fallback, then Groq. Logs every attempt. */
 export async function generateJson(
   s: LlmSettings, system: string, user: string, schema: unknown, log: UsageLogger,
+  timeoutMs = 100_000,
 ): Promise<GenResult> {
   const chain = [s.primary, s.fallback, Deno.env.get("GROQ_API_KEY") ? s.groq : undefined]
     .filter(Boolean) as ModelRef[];
@@ -86,8 +91,8 @@ export async function generateJson(
   for (const m of chain) {
     try {
       const r = m.provider === "groq"
-        ? await groqGenerate(m.model, system, user, schema)
-        : await geminiGenerate(m.model, system, user, schema);
+        ? await groqGenerate(m.model, system, user, schema, timeoutMs)
+        : await geminiGenerate(m.model, system, user, schema, timeoutMs);
       await log({ provider: r.provider, model: r.model, ok: true, tokensIn: r.tokensIn, tokensOut: r.tokensOut });
       return r;
     } catch (e) {

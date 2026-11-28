@@ -4,8 +4,13 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { admin, assertCron, fill, json } from "../_shared/util.ts";
 import { embed, generateJson, type LlmSettings, type UsageLogger } from "../_shared/llm.ts";
+import { runQuestions } from "./questions.ts";
 
-type Job = { msg_id: number; read_ct: number; message: { topic_id: number } };
+type Job = {
+  msg_id: number;
+  read_ct: number;
+  message: { topic_id?: number; kind?: "questions"; app_id?: string; round?: number };
+};
 type Item = Record<string, unknown> & { title: string; summary: string; tags?: string[] };
 
 const db = admin();
@@ -26,18 +31,20 @@ Deno.serve(async (req) => {
 async function runAll(jobs: Job[]) {
   for (const job of jobs) {
     try {
-      const r = await runJob(job);
+      const r = job.message.kind === "questions"
+        ? await runQuestions(db, job.message.app_id!, job.message.round ?? 1)
+        : await runJob(job);
       await db.rpc("nc_ai_ack", { p_msg_id: job.msg_id });
-      console.log(JSON.stringify({ msg: "job_done", topic: job.message.topic_id, ...r }));
+      console.log(JSON.stringify({ msg: "job_done", job: job.message, ...r }));
     } catch (e) {
-      console.error(JSON.stringify({ msg: "job_failed", topic: job.message.topic_id, error: String(e) }));
+      console.error(JSON.stringify({ msg: "job_failed", job: job.message, error: String(e) }));
       await db.rpc("nc_ai_fail", { p_msg_id: job.msg_id, p_read_ct: job.read_ct });
     }
   }
 }
 
 async function runJob(job: Job) {
-  const { data: ctx, error } = await db.rpc("nc_ai_context", { p_topic_id: job.message.topic_id });
+  const { data: ctx, error } = await db.rpc("nc_ai_context", { p_topic_id: job.message.topic_id! });
   if (error || !ctx) throw new Error(`context: ${error?.message ?? "missing topic"}`);
 
   const { topic, prompt, llm, avoid } = ctx as {

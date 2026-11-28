@@ -39,6 +39,8 @@ jobs:
         with: { version: latest }
       - name: Link project
         run: scripts/step.sh "Link project" supabase link --project-ref "$PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+      - name: Push auth config (anonymous sign-in for app devices)
+        run: scripts/step.sh "Config push" supabase config push --project-ref "$PROJECT_REF" --yes || echo "::warning title=Config push::auth config not pushed; anonymous sign-in may be off"
       - name: Push migrations
         run: scripts/step.sh "Push migrations" supabase db push --include-all --yes --password "$SUPABASE_DB_PASSWORD" --remote
       - name: Sync function secrets (only those set in GitHub)
@@ -54,6 +56,7 @@ jobs:
         run: |
           scripts/step.sh "Deploy ai-enrich" supabase functions deploy ai-enrich --remote="$PROJECT_REF" --no-verify-jwt --use-api --yes
           scripts/step.sh "Deploy content-publish" supabase functions deploy content-publish --remote="$PROJECT_REF" --no-verify-jwt --use-api --yes
+          scripts/step.sh "Deploy ai-gateway" supabase functions deploy ai-gateway --remote="$PROJECT_REF" --no-verify-jwt --use-api --yes
       - name: Generate TypeScript types
         run: scripts/step.sh "Gen types" bash -c 'supabase gen types typescript --project-id "$PROJECT_REF" --schema public > client/database.types.ts'
       - uses: actions/upload-artifact@v4

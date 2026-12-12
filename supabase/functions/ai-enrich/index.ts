@@ -6,6 +6,9 @@ import { admin, assertCron, fill, json } from "../_shared/util.ts";
 import { embed, generateJson, type LlmSettings, type UsageLogger } from "../_shared/llm.ts";
 import { runQuestions } from "./questions.ts";
 
+// Newer releases of edge-runtime.d.ts no longer declare this global for `deno check`.
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
+
 type Job = {
   msg_id: number;
   read_ct: number;

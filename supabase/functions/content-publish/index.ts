@@ -6,6 +6,9 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { admin, assertCron, json, sha256Hex } from "../_shared/util.ts";
 
+// Newer releases of edge-runtime.d.ts no longer declare this global for `deno check`.
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
+
 // Plain JSON on purpose: the CDN compresses on the fly (gzip/br) and React Native
 // fetch decodes transparently → no gunzip library in the app bundle.
 const enc = (o: unknown) => new TextEncoder().encode(JSON.stringify(o));

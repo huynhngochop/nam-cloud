@@ -47,8 +47,9 @@ reset role; select set_config('request.jwt.claims', '{"sub":"32222222-2222-2222-
 select throws_ok(format($$ select public.nc_hd_token(%L, '0912345678') $$, (select id from g)), '42501', null, 'non-member cannot issue links');
 
 -- Khách (ẩn danh) xem lịch của mình, không thấy lịch khách khác
-reset role; set local role anon;
+reset role;
 grant select on tk to anon;
+set local role anon;
 select is((public.nc_hd_me('tiem-a', (select t->>'token' from tk)) ->> 'visits')::int, 1, 'me: visits counted');
 select is(jsonb_array_length(public.nc_hd_me('tiem-a', (select t->>'token' from tk)) -> 'bookings'), 2, 'me: only own bookings');
 select throws_ok($$ select public.nc_hd_me('tiem-a', 'sai-token') $$, 'P0001', 'bad_link', 'wrong token rejected');

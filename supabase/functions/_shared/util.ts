@@ -28,6 +28,14 @@ export function fill(tpl: string, vars: Record<string, string>): string {
 }
 
 export async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  const d = await crypto.subtle.digest("SHA-256", bytes);
+  const d = await crypto.subtle.digest("SHA-256", bytes as BufferSource);
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Chạy tiếp sau khi đã trả lời (EdgeRuntime.waitUntil). Kiểu khai báo của EdgeRuntime không còn trong
+ *  edge-runtime.d.ts mới nên gọi qua globalThis; ngoài Edge Runtime (test) thì chỉ bắt lỗi. */
+export function waitUntil(p: Promise<unknown>): void {
+  const rt = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime;
+  if (rt) rt.waitUntil(p);
+  else p.catch((e) => console.error(JSON.stringify({ msg: "background_failed", error: String(e) })));
 }

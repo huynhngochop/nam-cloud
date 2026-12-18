@@ -4,7 +4,7 @@
 //   content/<app>/manifest.json        (short cache; apps poll this ~1×/day)
 // Apps download only deltas newer than their local version.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { admin, assertCron, json, sha256Hex } from "../_shared/util.ts";
+import { admin, assertCron, json, sha256Hex, waitUntil } from "../_shared/util.ts";
 
 // Plain JSON on purpose: the CDN compresses on the fly (gzip/br) and React Native
 // fetch decodes transparently → no gunzip library in the app bundle.
@@ -21,7 +21,7 @@ Deno.serve(async (req) => {
   if (error) return json({ error: error.message }, 500);
   if (!pending?.length) return json({ ok: true, published: [] });
 
-  EdgeRuntime.waitUntil(publishAll(pending));
+  waitUntil(publishAll(pending));
   return json({ ok: true, apps: pending.map((p: { app_id: string }) => p.app_id) }, 202);
 });
 

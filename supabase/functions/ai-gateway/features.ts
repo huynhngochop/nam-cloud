@@ -200,7 +200,44 @@ không khuyên đầu tư/vay. Chỉ dùng số được cho, không bịa số.
   },
 };
 
+// ---------- Mắt Nhà: rewrite the overnight camera summary from event stats only (no images/video) ----------
+type DigestIn = { draft: string; counts: Record<string, number>; events: { at: string; kind: string; camera: string }[] };
+const KINDS = ["person", "vehicle", "package", "animal", "motion", "sound", "tamper", "offline", "online", "line"];
+const mnDigest: Feature<DigestIn> = {
+  app: "matnha",
+  system: `Bạn viết tóm tắt ngắn buổi sáng cho app camera gia đình "Mắt Nhà".
+CHỈ dùng số liệu và sự kiện được cung cấp, không đoán thêm người là ai, không suy diễn nguy hiểm.
+Tiếng Việt tự nhiên, ấm áp, 1–3 câu, tối đa 300 ký tự, không emoji. Chỉ trả về JSON.`,
+  user: (i) =>
+    [
+      `Bản nháp: ${i.draft}`,
+      `Đếm: ${JSON.stringify(i.counts)}`,
+      "Sự kiện chính:",
+      ...i.events.map((e) => `- ${e.at} ${e.kind} ở ${e.camera}`),
+      "Viết lại bản nháp cho tự nhiên hơn, giữ đúng số liệu.",
+    ].join("\n"),
+  schema: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
+  validate: (p) => {
+    const o = obj(p); if (!o) return null;
+    const draft = s(o.draft, 600);
+    const c = obj(o.counts) ?? {};
+    const counts: Record<string, number> = {};
+    for (const k of KINDS) if (Number.isFinite(Number(c[k]))) counts[k] = Math.max(0, Math.min(9999, Math.round(Number(c[k]))));
+    const events = arr(o.events).slice(0, 6).map((e) => {
+      const x = obj(e) ?? {};
+      return { at: s(x.at, 5), kind: KINDS.includes(String(x.kind)) ? String(x.kind) : "", camera: s(x.camera, 40) };
+    }).filter((e) => e.kind && /^[0-9]{2}:[0-9]{2}$/.test(e.at));
+    return draft.length >= 5 ? { draft, counts, events } : null;
+  },
+  clean: (o) => {
+    const x = obj(o); if (!x) return null;
+    const text = s(x.text, 300);
+    return text.length >= 10 ? { text } : null;
+  },
+};
+
 // deno-lint-ignore no-explicit-any
 export const FEATURES: Record<string, Feature<any>> = {
+  "mn-digest": mnDigest,
   ask, promo, "price-board": priceBoard, "finance-intent": financeIntent, "finance-summary": financeSummary,
 };

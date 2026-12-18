@@ -17,8 +17,11 @@ class LlmError extends Error {
   constructor(msg: string, public status = 0, public retryable = false) { super(msg); }
 }
 
+/** Ảnh gửi kèm (chỉ Gemini đọc được ảnh). data = base64 không có tiền tố data:. */
+export type InlineImage = { mime: "image/jpeg" | "image/png" | "image/webp"; data: string };
+
 async function geminiGenerate(
-  model: string, system: string, user: string, schema: unknown, timeoutMs: number,
+  model: string, system: string, user: string, schema: unknown, timeoutMs: number, image?: InlineImage,
 ): Promise<GenResult> {
   const key = Deno.env.get("GEMINI_API_KEY");
   if (!key) throw new LlmError("GEMINI_API_KEY missing");
@@ -27,7 +30,10 @@ async function geminiGenerate(
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
-      contents: [{ role: "user", parts: [{ text: user }] }],
+      contents: [{
+        role: "user",
+        parts: image ? [{ inlineData: { mimeType: image.mime, data: image.data } }, { text: user }] : [{ text: user }],
+      }],
       generationConfig: {
         temperature: 0.8,
         responseMimeType: "application/json",
@@ -83,16 +89,17 @@ export type UsageLogger = (r: { provider: string; model: string; ok: boolean; er
 /** Try primary, then fallback, then Groq. Logs every attempt. */
 export async function generateJson(
   s: LlmSettings, system: string, user: string, schema: unknown, log: UsageLogger,
-  timeoutMs = 100_000,
+  timeoutMs = 100_000, image?: InlineImage,
 ): Promise<GenResult> {
-  const chain = [s.primary, s.fallback, Deno.env.get("GROQ_API_KEY") ? s.groq : undefined]
-    .filter(Boolean) as ModelRef[];
+  // Có ảnh: chỉ Gemini (Groq trong chuỗi dự phòng không đọc ảnh).
+  const chain = [s.primary, s.fallback, !image && Deno.env.get("GROQ_API_KEY") ? s.groq : undefined]
+    .filter((m): m is ModelRef => !!m && (!image || m.provider === "gemini"));
   let last: unknown;
   for (const m of chain) {
     try {
       const r = m.provider === "groq"
         ? await groqGenerate(m.model, system, user, schema, timeoutMs)
-        : await geminiGenerate(m.model, system, user, schema, timeoutMs);
+        : await geminiGenerate(m.model, system, user, schema, timeoutMs, image);
       await log({ provider: r.provider, model: r.model, ok: true, tokensIn: r.tokensIn, tokensOut: r.tokensOut });
       return r;
     } catch (e) {

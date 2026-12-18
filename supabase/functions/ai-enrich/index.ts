@@ -2,7 +2,7 @@
 // pgmq 'ai_jobs' has messages. Each message = one topic run:
 // context → LLM (JSON schema) → validate → embed → dedupe+insert → ack.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { admin, assertCron, fill, json } from "../_shared/util.ts";
+import { admin, assertCron, fill, json, waitUntil } from "../_shared/util.ts";
 import { embed, generateJson, type LlmSettings, type UsageLogger } from "../_shared/llm.ts";
 import { runQuestions } from "./questions.ts";
 
@@ -24,7 +24,7 @@ Deno.serve(async (req) => {
   if (!jobs?.length) return json({ ok: true, jobs: 0 });
 
   // Respond to pg_net right away; keep working in the background.
-  EdgeRuntime.waitUntil(runAll(jobs as Job[]));
+  waitUntil(runAll(jobs as Job[]));
   return json({ ok: true, accepted: jobs.length }, 202);
 });
 

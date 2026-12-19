@@ -2,6 +2,8 @@
 // Output shapes match exactly what the app code expects (see nam-app: meo-nha/src/lib/ask.ts,
 // hen-dep/src/promo.ts + priceBoard.ts, vi-gon/src/ask.ts + summary.ts). Apps re-check outputs too.
 
+import type { InlineImage } from "../_shared/llm.ts";
+
 type Feature<I> = {
   app: string;
   system: string;
@@ -9,6 +11,10 @@ type Feature<I> = {
   schema: unknown;
   validate: (p: unknown) => I | null;
   clean: (o: unknown, i: I) => unknown | null;
+  /** Giới hạn kích thước yêu cầu (mặc định 16 KB). */
+  maxBytes?: number;
+  /** Ảnh gửi kèm cho model (chỉ Gemini). */
+  image?: (i: I) => InlineImage | undefined;
 };
 
 const obj = (p: unknown) => (p && typeof p === "object" && !Array.isArray(p) ? p as Record<string, unknown> : null);
@@ -236,8 +242,40 @@ Tiếng Việt tự nhiên, ấm áp, 1–3 câu, tối đa 300 ký tự, không
   },
 };
 
+// ---------- Mắt Nhà: label one small event snapshot (JPEG). Image is not stored anywhere. ----------
+type LabelIn = { image: string };
+const LABEL_KINDS = ["person", "vehicle", "package", "animal", "none"];
+const mnLabel: Feature<LabelIn> = {
+  app: "matnha",
+  system: `Bạn xem MỘT ảnh chụp từ camera an ninh gia đình và gắn nhãn ngắn.
+Chỉ mô tả cái thấy được: người (người lớn, trẻ em, shipper mặc đồng phục giao hàng), xe máy, ô tô, gói hàng, chó, mèo.
+KHÔNG đoán danh tính, tuổi chính xác, dân tộc, cảm xúc hay ý định của người trong ảnh. Không thấy gì rõ: kind = none.
+Nhãn tiếng Việt, tối đa 6 từ, ví dụ "Shipper giao hàng", "Người đứng trước cổng", "Xe máy vào sân". Chỉ trả về JSON.`,
+  user: () => "Gắn nhãn ảnh này: kind (person | vehicle | package | animal | none) và label.",
+  schema: {
+    type: "object",
+    properties: { kind: { type: "string", enum: LABEL_KINDS }, label: { type: "string" } },
+    required: ["kind", "label"],
+  },
+  maxBytes: 450_000,
+  image: (i) => ({ mime: "image/jpeg", data: i.image }),
+  validate: (p) => {
+    const o = obj(p); if (!o || typeof o.image !== "string") return null;
+    const image = o.image.replace(/[^A-Za-z0-9+/=]/g, "");
+    // JPEG base64 luôn bắt đầu bằng "/9j/"; giới hạn ~320 KB ảnh.
+    return image.startsWith("/9j/") && image.length > 400 && image.length <= 440_000 ? { image } : null;
+  },
+  clean: (o) => {
+    const x = obj(o); if (!x) return null;
+    const kind = LABEL_KINDS.includes(String(x.kind)) ? String(x.kind) : "none";
+    const label = s(x.label, 40);
+    return { kind, label: kind === "none" ? "" : label };
+  },
+};
+
 // deno-lint-ignore no-explicit-any
 export const FEATURES: Record<string, Feature<any>> = {
   "mn-digest": mnDigest,
+  "mn-label": mnLabel,
   ask, promo, "price-board": priceBoard, "finance-intent": financeIntent, "finance-summary": financeSummary,
 };

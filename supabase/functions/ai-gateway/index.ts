@@ -18,7 +18,7 @@ Deno.serve(async (req) => {
   let payload: unknown;
   try {
     const raw = await req.text();
-    if (raw.length > 16_000) return json({ error: "too_large" }, 413);
+    if (raw.length > (f.maxBytes ?? 16_000)) return json({ error: "too_large" }, 413);
     payload = JSON.parse(raw);
   } catch {
     return json({ error: "bad_json" }, 400);
@@ -44,7 +44,7 @@ Deno.serve(async (req) => {
   };
 
   try {
-    const gen = await generateJson(llm, f.system, f.user(input), f.schema, log, 11_000);
+    const gen = await generateJson(llm, f.system, f.user(input), f.schema, log, 11_000, f.image?.(input));
     const out = f.clean(gen.json, input);
     if (!out) return json({ error: "bad_output" }, 502);
     return json(out);

@@ -21,7 +21,7 @@ export type ImageFeature<I> = {
   prompt: (i: I) => string;
   images: (i: I) => InlineImage[];
   /** Tỉ lệ khung ảnh trả về, ví dụ "1:1". */
-  aspect?: string;
+  aspect?: (i: I) => string | undefined;
 };
 
 export type GenImage = { mime: string; data: string; model: string };
@@ -91,6 +91,8 @@ type HairIn = {
   ref: InlineImage | null;
   style: { desc: string; gender: "m" | "f"; length: HairLength } | null;
   color: { name: string; hex: string; strength: number } | null;
+  /** Khung ảnh app gửi: vuông, hoặc dọc 3:4 cho kiểu tóc vừa và dài. */
+  aspect: "1:1" | "3:4";
 };
 
 const obj = (p: unknown) => (p && typeof p === "object" && !Array.isArray(p) ? p as Record<string, unknown> : null);
@@ -112,7 +114,7 @@ function refImage(v: unknown): InlineImage | null {
 const hairTry: ImageFeature<HairIn> = {
   app: "tochop",
   maxBytes: 1_600_000,
-  aspect: "1:1",
+  aspect: (i) => i.aspect,
   validate: (p) => {
     const o = obj(p);
     if (!o) return null;
@@ -129,7 +131,8 @@ const hairTry: ImageFeature<HairIn> = {
       ? { name: words(co.name, 40), hex, strength: Math.max(0.2, Math.min(1, Number(co.strength) || 0.8)) }
       : null;
     if (!style && !color) return null;
-    return { image, ref: style ? refImage(o.ref) : null, style, color };
+    const aspect = o.aspect === "3:4" ? "3:4" : "1:1";
+    return { image, ref: style ? refImage(o.ref) : null, style, color, aspect };
   },
   images: (i) => [{ mime: "image/jpeg", data: i.image }, ...(i.ref ? [i.ref] : [])],
   prompt: (i) => {
@@ -169,7 +172,7 @@ const hairTry: ImageFeature<HairIn> = {
       "The hair must look like real photographed hair: individual strands, a natural hairline and parting, " +
         "realistic shine and shadows that match the photo's light, and the same sharpness, noise and color grading " +
         "as the original photo. No text, no watermark, no border.",
-      "Return only the edited photo with the same square framing.",
+      `Return only the edited photo with exactly the same framing and ${i.aspect === "3:4" ? "3:4 portrait" : "square"} aspect ratio.`,
     );
     return lines.join("\n");
   },

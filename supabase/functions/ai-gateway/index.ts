@@ -46,7 +46,7 @@ Deno.serve(async (req) => {
     const s = take.settings as { image_models?: ModelRef[] };
     const models = Array.isArray(s.image_models) && s.image_models.length ? s.image_models : DEFAULT_IMAGE_MODELS;
     try {
-      const img = await generateImage(models, g.prompt(input), g.images(input), log, 60_000, g.aspect);
+      const img = await generateImage(models, g.prompt(input), g.images(input), log, 60_000, g.aspect?.(input));
       const format = img.mime === "image/png" ? "png" : img.mime === "image/webp" ? "webp" : "jpg";
       return json({ image: img.data, format });
     } catch (e) {

@@ -164,22 +164,28 @@ export function createNamCloud(o: Options) {
   function content(store: ContentStore) {
     const base = `${o.url}/storage/v1/object/public/content/${o.app}`;
     const checkedKey = `nc:content-checked:${o.app}`;
+    // Server-side throttle: manifest.min_hours (core.settings 'content_min_hours') stretches the check interval.
+    const waitKey = `nc:content-wait:${o.app}`;
     type Manifest = {
       latest: number;
+      min_hours?: number | null;
       full: { version: number; path: string } | null;
       deltas: { version: number; path: string; count: number }[];
     };
 
     return {
-      /** Cheap: at most one manifest request per `minHours`. */
-      async update(minHours = 12): Promise<{ from: number; to: number } | null> {
+      /** Cheap: at most one manifest request per `minHours` (default one month; owner rule 2026-12-27). */
+      async update(minHours = 720): Promise<{ from: number; to: number } | null> {
         const last = Number((await o.storage.getItem(checkedKey)) ?? 0);
-        if (Date.now() - last < minHours * 3600_000) return null;
+        const wait = Math.max(minHours, Number((await o.storage.getItem(waitKey)) ?? 0) || 0);
+        if (Date.now() - last < wait * 3600_000) return null;
 
         const res = await fetch(`${base}/manifest.json`, { headers: { Accept: "application/json" } });
         await o.storage.setItem(checkedKey, String(Date.now()));
         if (!res.ok) return null;                     // 404 = nothing published yet
         const m = (await res.json()) as Manifest;
+        const mh = typeof m.min_hours === "number" && m.min_hours > 0 ? Math.min(m.min_hours, 2160) : 0;
+        await o.storage.setItem(waitKey, String(mh));
         const from = await store.version();
         if (m.latest <= from) return null;
 

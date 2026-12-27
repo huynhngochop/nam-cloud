@@ -1,0 +1,56 @@
+# Khóa cứng băng thông Storage Supabase của cả tổ chức (chủ app 27/12/2026): dưới 4,9 GB mỗi tháng tính phí.
+# Mỗi giờ: cộng dung lượng các lượt tải Storage từ log của mọi dự án; chạm 3,9 GB mở issue báo trước, chạm 4,9 GB
+# chuyển mọi kho công khai sang riêng tư và mở issue; đầu tháng tính phí sau tự mở lại. Chi tiết: scripts/egress-guard.mjs.
+#
+# Bật lần đầu (chạy tay, Actions → egress-guard → Run workflow):
+#   cycle_day   = ngày bắt đầu tháng tính phí (trang Usage của tổ chức trên dashboard Supabase)
+#   baseline_gb = số Cached Egress đang hiện trên trang Usage
+name: egress-guard
+
+on:
+  schedule: [{ cron: '7 * * * *' }]
+  workflow_dispatch:
+    inputs:
+      cycle_day:
+        description: 'Ngày bắt đầu tháng tính phí (1–31), xem trang Usage. Để trống: giữ như cũ.'
+        default: ''
+      baseline_gb:
+        description: 'Cached egress đang hiện trên trang Usage (GB, vd 7.2). Để trống: giữ số đang đếm.'
+        default: ''
+      unlock:
+        description: 'Mở lại các kho đã khóa ngay (vẫn khóa lại nếu còn trên hạn, trừ khi đặt lại baseline_gb)'
+        type: boolean
+        default: false
+      dry_run:
+        description: 'Chạy thử: đo và báo, không khóa, không ghi trạng thái'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: egress-guard
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Đo và khóa khi chạm hạn
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          EGRESS_LIMIT_GB: '4.9'
+          EGRESS_WARN_GB: '3.9'
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IN_CYCLE_DAY: ${{ inputs.cycle_day }}
+          IN_BASELINE_GB: ${{ inputs.baseline_gb }}
+          IN_UNLOCK: ${{ inputs.unlock }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: node scripts/egress-guard.mjs
